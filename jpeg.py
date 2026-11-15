@@ -499,8 +499,8 @@ def read_frame(body):
         raise ValueError(f"{precision}-bit samples are not supported, only 8-bit")
     if not (width and height):
         raise ValueError("a width or height of 0 (height set later by DNL) is not supported")
-    if n not in (1, 3) or len(body) != 6 + 3 * n:
-        raise ValueError(f"{n} components are not supported, only 1 (greyscale) or 3 (YCbCr)")
+    if n not in (1, 3, 4) or len(body) != 6 + 3 * n:
+        raise ValueError(f"{n} components are not supported, only 1 (greyscale), 3 (YCbCr or RGB) or 4 (CMYK)")
     comps = [dict(id=body[i], h=body[i + 1] >> 4, v=body[i + 1] & 15, tq=body[i + 2]) for i in range(6, 6 + 3 * n, 3)]
     if n == 1:
         comps[0].update(h=1, v=1)  # a lone component is never interleaved, so its factors mean nothing
@@ -985,6 +985,13 @@ def to_rgb(frame, planes, is_rgb):
     if len(flat) == 1:
         rgb[0::3] = rgb[1::3] = rgb[2::3] = bytes(flat[0])
         return bytes(rgb)
+    if len(flat) == 4:
+        # Adobe stores CMYK inverted, 255 - C, and readers assume it, marker or not, as Pillow does.
+        # Ink darkens by multiplying, as Pillow converts it: R = (255 - C) * (255 - K) / 255.
+        light = [[min(max(int(v + 0.5), 0), 255) for v in plane] for plane in flat]
+        for c in range(3):
+            rgb[c::3] = bytes((a * k + 127) // 255 for a, k in zip(light[c], light[3]))
+        return bytes(rgb)
     if is_rgb:
         for c, plane in enumerate(flat):
             rgb[c::3] = bytes(min(max(int(v + 0.5), 0), 255) for v in plane)
@@ -1109,6 +1116,8 @@ def decode(data, upright=False):
     if not scans:
         raise ValueError("the file has no scan (SOS)")
     # libjpeg's guess: JFIF means YCbCr, else the Adobe transform, else components named R, G and B.
+    if len(frame[2]) == 4 and transform == 2:
+        raise ValueError("YCCK JPEGs (Adobe transform 2) are not supported, only plain CMYK")
     is_rgb = not jfif and (transform == 0 if transform is not None else [c["id"] for c in frame[2]] == [82, 71, 66])
     picture = frame[0], frame[1], to_rgb(frame, to_planes(frame, coefs), is_rgb)
     return turn_upright(*picture, orientation) if upright and orientation not in (None, 1) else picture

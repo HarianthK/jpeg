@@ -715,7 +715,25 @@ added, because Pillow always puts its IFD at byte 8.
 
 The encoder writes no EXIF. The decoder refuses
 lossless, hierarchical and 12-bit files (8-bit extended SOF1 files are read, and so are arithmetic coded ones),
-sampling other than 1x or 2x the chroma (4:1:1), and four components (CMYK). It ignores ICC profiles.
+sampling other than 1x or 2x the chroma (4:1:1), and YCCK (CMYK stored with Adobe transform 2). It ignores ICC profiles.
+
+## CMYK
+
+Print work and stock photos often come as CMYK, four components: cyan, magenta,
+yellow and black ink. The decoder used to refuse them. Two conventions decide
+the pixels. Adobe's tools store each ink inverted, 255 for none, and every
+reader assumes so; Pillow does even when the Adobe marker is gone, and so does
+this decoder. Then ink darkens by multiplying, R = (255 - C) * (255 - K) / 255,
+which is how Pillow converts CMYK to RGB. No colour profile is applied, so print
+colours look as they do in Pillow, not as in Photoshop.
+
+The test can't use Pillow's own RGB to CMYK conversion as its picture, since
+that sets K to 0 everywhere and an adding formula then gives the same answer.
+It merges the render's three channels with its lightness, flipped, as K. Saved
+by Pillow at 4:4:4, 4:2:0 and progressive, with and without the Adobe marker,
+each decodes within 1 of Pillow. Five breakages fail it: no inversion, ink
+added instead of multiplied, the wrong channel as K, rounding down, and YCCK
+read as plain CMYK instead of refused.
 
 ## Arithmetic coding
 

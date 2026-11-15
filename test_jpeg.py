@@ -842,5 +842,21 @@ finally:
         os.remove(name)
 print("quality read back from the tables at all 100 libjpeg settings, colour and grey; other tables flagged")
 
+# CMYK, as print work and stock photos come: Pillow writes it inverted with an Adobe marker, and reads
+# it back inverted even without one. Ours must match its RGB within 1, the IDCTs' own difference.
+rendered = Image.open(RENDER).resize((161, 97))
+# Pillow's own RGB to CMYK sets K to 0 everywhere, so K here is the picture's lightness, flipped left to right.
+cmyk = Image.merge("CMYK", rendered.split()[:3] + (rendered.convert("L").transpose(Image.Transpose.FLIP_LEFT_RIGHT),))
+for opts in (dict(subsampling=0), dict(subsampling=2), dict(progressive=True)):
+    data = saved(90, cmyk, **opts)
+    at = data.find(b"\xff\xee")
+    bare = data[:at] + data[at + 2 + int.from_bytes(data[at + 2:at + 4], "big"):]
+    for name, packed in (("with", data), ("without", bare)):
+        ours, theirs = jpeg.decode(packed)[2], Image.open(io.BytesIO(packed)).convert("RGB").tobytes()
+        check(max(abs(a - b) for a, b in zip(ours, theirs)) <= 1, f"CMYK {opts} {name} the Adobe marker: off from Pillow")
+# YCCK is CMYK with its first three channels as YCbCr, Adobe transform 2; refused by name, not misread.
+refused(data[:at + 15] + b"\x02" + data[at + 16:], "YCCK", "YCCK")
+print("CMYK read as Pillow reads it, 4:4:4, 4:2:0 and progressive, with and without the Adobe marker")
+
 print("FAILURES" if failures else "ok")
 sys.exit(1 if failures else 0)
