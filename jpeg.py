@@ -962,10 +962,12 @@ def to_planes(frame, coefs):
     return planes
 
 
-def stretch(s):
+def stretch(s, fancy=True):
     # Fancy upsampling, as libjpeg does by default: each new sample is 3/4 the nearer old one
     # and 1/4 the next one out, with the edge sample repeated.
     s = list(s)
+    if not fancy:
+        return [v for b in s for v in (b, b)]
     return [v for a, b, c in zip(s[:1] + s[:-1], s, s[1:] + s[-1:]) for v in ((3 * b + a) / 4, (3 * b + c) / 4)]
 
 
@@ -976,10 +978,12 @@ def to_rgb(frame, planes, is_rgb):
     for c, plane in planes:
         cw, ch = -(-width * c["h"] // hmax), -(-height * c["v"] // vmax)
         rows = [list(r[:cw]) for r in plane[:ch]]
+        # libjpeg copies samples instead when halved width leaves 2 or fewer; see DOCS.md.
+        fancy = hmax // c["h"] != 2 or cw > 2
         if hmax // c["h"] == 2:
-            rows = [stretch(r) for r in rows]
+            rows = [stretch(r, fancy) for r in rows]
         if vmax // c["v"] == 2:
-            rows = list(zip(*map(stretch, zip(*rows))))
+            rows = list(zip(*(stretch(col, fancy) for col in zip(*rows))))
         flat.append([v for r in rows[:height] for v in r[:width]])
     rgb = bytearray(3 * width * height)
     if len(flat) == 1:

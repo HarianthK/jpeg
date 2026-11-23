@@ -612,6 +612,13 @@ square, is simpler, and on the smooth render it still gets 53.74 dB against
 Pillow, but it is up to 17 levels off at colour edges, and on the colour
 stripes it falls to 17.39 dB. Either way the bound catches it.
 
+libjpeg-turbo only blends when the halved chroma is more than 2 samples wide
+(`downsampled_width > 2` in jdsample.c, for 4:2:2 and 4:2:0; 4:4:0 always
+blends). A picture 4 pixels wide or less gets its chroma copied instead, in both
+directions at 4:2:0. Blending those anyway left a 3x5 picture up to 61 levels
+off Pillow. The decoder now copies there too, and the test reads widths 1 to 6
+at 4:2:2 and 4:2:0. Moving the cut-off to more than 1 or more than 3 fails it.
+
 Three-component files are YCbCr unless an Adobe APP14 segment says transform
 0, which means R, G and B. Pillow writes that with `keep_rgb=True`, and the
 test reads two such files.
@@ -634,6 +641,7 @@ run against it:
 | IDCT transposed | bound against Pillow, greyscale too |
 | Cr to red 1.42, not 1.402 | bound against Pillow (53 files); flat colour exact |
 | Cb to green 0.334136, not 0.344136 | bound against Pillow (23 files); flat colour exact |
+| blending chroma 2 samples wide or less | the tiny pictures at widths 1 to 4 |
 | replication, not fancy upsampling | bound against Pillow at 4:2:2 and 4:2:0 (47 files) |
 | fancy upsampling with the neighbours swapped | bound against Pillow (47 files) |
 | negative values not extended | bound against Pillow, every file |

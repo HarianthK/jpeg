@@ -347,10 +347,10 @@ def our_decode(data, where):
 readings = []
 
 
-def against_pillow(data, where, worst=3):
+def against_pillow(data, where, worst=3, floor=None):
     # Per channel, the largest difference from Pillow's decoding, and the PSNR between the two.
     # The floors sit about a decibel under the lowest I measured; upsampling costs the most.
-    floor = 51 if "4:2:" in where or "4:4:0" in where else 57
+    floor = floor or (51 if "4:2:" in where or "4:4:0" in where else 57)
     got = our_decode(data, where)
     if got is None:
         return
@@ -378,6 +378,12 @@ for label, image in IMAGES.items():
     for quality in ((75,) if big else (10, 90)):
         against_pillow(pillow_jpeg(grey, quality=quality), f"{label}, q{quality}, greyscale", worst=1)
     against_pillow(pillow_jpeg(image, quality=75, optimize=True), f"{label}, q75, 4:2:0, optimize")
+# Halved chroma 2 samples wide or less is copied, not blended, as libjpeg does; widths 1 to 6.
+# A few dozen pixels make PSNR jumpy, so the 3-level cap does the work here.
+for w in range(1, 7):
+    for sub in (1, 2):
+        tiny = make(w, 5, lambda x, y: ((x * 97 + y * 31) % 256, (x * 53 + y * 89) % 256, (x * 71 + y * 13) % 256))
+        against_pillow(pillow_jpeg(tiny, quality=90, subsampling=sub), f"tiny {w}x5, q90, {SAMPLINGS[sub]}", floor=45)
 # Pillow's keep_rgb writes R, G and B themselves, marked by an Adobe segment, with no colour step.
 for label in ("gradient 33x21", "colour stripes 48x32"):
     against_pillow(pillow_jpeg(IMAGES[label], quality=75, keep_rgb=True), f"{label}, q75, 4:4:4, keep_rgb")
