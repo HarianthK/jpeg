@@ -869,3 +869,15 @@ Five breakages: ignoring zigzag order, ignoring the chroma table, reading only
 the first DQT segment, calling every match exact, and the command line saying
 "quality" for a near miss. Each fails the check. Ignoring chroma and reading only the
 first segment were missed until the mixed file was saved as given.
+
+## Bad flags on the command line
+
+`encode()` checks its arguments and raises `ValueError` with a plain reason,
+but the command line never caught it, so `-q 0`, `--refine` without
+`--progressive` or `--restart 70000` ended in a traceback with the reason on
+its last line. So did `-q x`, and a missing input file in either direction.
+The encode path and the `-d` path now catch `OSError` and `ValueError` and
+print `FILE: reason`, and `-q` and `--restart` read their numbers through one
+helper that names the flag when the value is not a whole number.
+`test_jpeg.py` runs six such commands and expects exit code 1, the reason, and
+no traceback; all six fail on the old code.

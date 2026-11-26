@@ -1148,21 +1148,29 @@ if __name__ == "__main__":
         sys.exit(1 if bad else 0)
     if "-d" in argv:
         out = argv[argv.index("-o") + 1] if "-o" in argv else source.rsplit(".", 1)[0] + ".png"
-        packed = open(source, "rb").read()
         try:
+            packed = open(source, "rb").read()
             width, height, rgb = decode(packed, upright=True)
-        except ValueError as e:
+        except (OSError, ValueError) as e:
             sys.exit(f"{source}: {e}")
         Image.frombytes("RGB", (width, height), rgb).save(out)
         print(f"{source}: {len(packed)} bytes -> {width}x{height}, {len(rgb)} bytes of pixels, written to {out}")
         sys.exit()
     out = argv[argv.index("-o") + 1] if "-o" in argv else source.rsplit(".", 1)[0] + ".jpg"
-    quality = int(argv[argv.index("-q") + 1]) if "-q" in argv else 75
-    image = Image.open(source).convert("RGB")
-    packed = encode(image.tobytes(), image.width, image.height, quality, subsample="--444" not in argv,
-                    optimize="--optimize" in argv, grey="--grey" in argv, progressive="--progressive" in argv,
-                    refine="--refine" in argv,
-                    restart=int(argv[argv.index("--restart") + 1]) if "--restart" in argv else 0)
+    def number(flag, default):
+        # A flag's value as a whole number; a missing or misspelt one is a usage error, not a traceback.
+        if flag not in argv: return default
+        value = argv[argv.index(flag) + 1] if argv.index(flag) + 1 < len(argv) else ""
+        try: return int(value)
+        except ValueError: sys.exit(f"{flag} takes a whole number, not {value!r}")
+    quality = number("-q", 75)
+    try:
+        image = Image.open(source).convert("RGB")
+        packed = encode(image.tobytes(), image.width, image.height, quality, subsample="--444" not in argv,
+                        optimize="--optimize" in argv, grey="--grey" in argv, progressive="--progressive" in argv,
+                        refine="--refine" in argv, restart=number("--restart", 0))
+    except (OSError, ValueError) as e:
+        sys.exit(f"{source}: {e}")
     open(out, "wb").write(packed)
     raw = image.width * image.height * 3
     print(f"{source}: {image.width}x{image.height}, {raw} bytes of pixels -> {len(packed)} bytes "

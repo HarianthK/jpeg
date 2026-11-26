@@ -323,6 +323,12 @@ try:
     check(run.returncode == 0 and os.path.exists("t-in.jpg"), "default output name")
     if os.path.exists("t-in.jpg"):
         check(JpegImagePlugin.get_sampling(theirs_decode(open("t-in.jpg", "rb").read())) == 2, "default is not 4:2:0")
+    # Bad flags and missing files say what is wrong in one line, with no traceback.
+    for flags, words in [(["t-in.png", "-q", "x"], "whole number"), (["t-in.png", "-q", "0"], "1 to 100"),
+                         (["t-in.png", "--refine"], "needs progressive"), (["t-in.png", "--restart", "70000"], "65535"),
+                         (["t-none.png"], "No such file"), (["-d", "t-none.jpg"], "No such file")]:
+        run = subprocess.run([sys.executable, jpeg.__file__, *flags, "-o", "t-out.jpg"], capture_output=True, text=True)
+        check(run.returncode == 1 and words in run.stderr and "Traceback" not in run.stderr, f"command line {flags}: {run.stderr[-200:]}")
 finally:
     for name in ("t-in.png", "t-out.jpg", "t-in.jpg", "t-opt.jpg"):
         if os.path.exists(name):
