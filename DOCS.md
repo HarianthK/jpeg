@@ -881,3 +881,12 @@ print `FILE: reason`, and `-q` and `--restart` read their numbers through one
 helper that names the flag when the value is not a whole number.
 `test_jpeg.py` runs six such commands and expects exit code 1, the reason, and
 no traceback; all six fail on the old code.
+
+Three more holes of the same kind came later. A bare `-o` at the end of the
+line indexed past the arguments; it now says `-o needs a file name after it`.
+An output that cannot be written (a folder that does not exist, say) raised
+from `open` or from Pillow's `save`; both writes now print `OUT: reason`.
+And `-i` on a PNG said "no quantization table before the first scan", which
+is true but hides the real problem, so `quality()` checks for SOI first and
+says "not a JPEG", the same words `decode()` uses. Four more commands in the
+test cover these, and all four fail on the old code.

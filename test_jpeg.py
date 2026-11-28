@@ -329,6 +329,11 @@ try:
                          (["t-none.png"], "No such file"), (["-d", "t-none.jpg"], "No such file")]:
         run = subprocess.run([sys.executable, jpeg.__file__, *flags, "-o", "t-out.jpg"], capture_output=True, text=True)
         check(run.returncode == 1 and words in run.stderr and "Traceback" not in run.stderr, f"command line {flags}: {run.stderr[-200:]}")
+    # A bare -o, an output that cannot be written, and -i on a file that is not a JPEG.
+    for flags, words in [(["t-in.png", "-o"], "needs a file name"), (["t-in.png", "-o", "t-nodir/x.jpg"], "t-nodir/x.jpg:"),
+                         (["-d", "t-out.jpg", "-o", "t-nodir/x.png"], "t-nodir/x.png:"), (["-i", "t-in.png"], "not a JPEG")]:
+        run = subprocess.run([sys.executable, jpeg.__file__, *flags], capture_output=True, text=True)
+        check(run.returncode == 1 and words in run.stderr and "Traceback" not in run.stderr, f"command line {flags}: {run.stderr[-200:]}")
 finally:
     for name in ("t-in.png", "t-out.jpg", "t-in.jpg", "t-opt.jpg"):
         if os.path.exists(name):

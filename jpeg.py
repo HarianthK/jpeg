@@ -1038,6 +1038,8 @@ def turn_upright(width, height, rgb, orientation):
 
 def quality(data):
     # The IJG quality whose tables are nearest the file's, and whether they match it exactly.
+    if data[:2] != b"\xff\xd8":
+        raise ValueError("not a JPEG: it does not start with SOI (FF D8)")
     qt, pos = {}, 2
     while pos + 4 <= len(data) and data[pos] == 0xFF and data[pos + 1] not in (0xDA, 0xD9):
         n = int.from_bytes(data[pos + 2:pos + 4], "big")
@@ -1135,6 +1137,10 @@ if __name__ == "__main__":
                  "       python jpeg.py -d IN.jpg [-o OUT.png]\n       python jpeg.py -i FILE.jpg ...")
     from PIL import Image  # only to read or write the PNG; the JPEG is all this file
     source = args[0]
+    def output(ext):
+        if "-o" not in argv: return source.rsplit(".", 1)[0] + ext
+        if argv.index("-o") + 1 == len(argv): sys.exit("-o needs a file name after it")
+        return argv[argv.index("-o") + 1]
     if "-i" in argv:
         # As ImageMagick's identify -verbose: the quality setting read back from the tables.
         bad = 0
@@ -1147,16 +1153,19 @@ if __name__ == "__main__":
                 bad += 1
         sys.exit(1 if bad else 0)
     if "-d" in argv:
-        out = argv[argv.index("-o") + 1] if "-o" in argv else source.rsplit(".", 1)[0] + ".png"
+        out = output(".png")
         try:
             packed = open(source, "rb").read()
             width, height, rgb = decode(packed, upright=True)
         except (OSError, ValueError) as e:
             sys.exit(f"{source}: {e}")
-        Image.frombytes("RGB", (width, height), rgb).save(out)
+        try:
+            Image.frombytes("RGB", (width, height), rgb).save(out)
+        except (OSError, ValueError) as e:
+            sys.exit(f"{out}: {e}")
         print(f"{source}: {len(packed)} bytes -> {width}x{height}, {len(rgb)} bytes of pixels, written to {out}")
         sys.exit()
-    out = argv[argv.index("-o") + 1] if "-o" in argv else source.rsplit(".", 1)[0] + ".jpg"
+    out = output(".jpg")
     def number(flag, default):
         # A flag's value as a whole number; a missing or misspelt one is a usage error, not a traceback.
         if flag not in argv: return default
@@ -1171,7 +1180,10 @@ if __name__ == "__main__":
                         refine="--refine" in argv, restart=number("--restart", 0))
     except (OSError, ValueError) as e:
         sys.exit(f"{source}: {e}")
-    open(out, "wb").write(packed)
+    try:
+        open(out, "wb").write(packed)
+    except OSError as e:
+        sys.exit(f"{out}: {e}")
     raw = image.width * image.height * 3
     print(f"{source}: {image.width}x{image.height}, {raw} bytes of pixels -> {len(packed)} bytes "
           f"({raw / len(packed):.1f} to 1), quality {quality}, {'4:4:4' if '--444' in argv else '4:2:0'}"
