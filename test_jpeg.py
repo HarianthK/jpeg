@@ -6,6 +6,7 @@ import io
 import math
 import os
 import random
+import struct
 import subprocess
 import sys
 import threading
@@ -874,6 +875,41 @@ for opts in (dict(subsampling=0), dict(subsampling=2), dict(progressive=True)):
 # YCCK is CMYK with its first three channels as YCbCr, Adobe transform 2; refused by name, not misread.
 refused(data[:at + 15] + b"\x02" + data[at + 16:], "YCCK", "YCCK")
 print("CMYK read as Pillow reads it, 4:4:4, 4:2:0 and progressive, with and without the Adobe marker")
+
+def four_one_one(image, quality, sampling=0x41):
+    # Pillow reads 4:1:1 but cannot write it, so this lays one out from jpeg.py's encoder parts:
+    # each MCU is four luma blocks in a row, then one Cb and one Cr, each the mean of four samples.
+    hy, vy = sampling >> 4, sampling & 15
+    y_plane, cb, cr = jpeg.planes(image.tobytes(), image.width, image.height, 8 * max(hy, vy))
+    shrink = lambda p: [[sum(p[r * vy + j][c * hy + i] for j in range(vy) for i in range(hy)) / (hy * vy)
+                         for c in range(len(p[0]) // hy)] for r in range(len(p) // vy)]
+    cb, cr = shrink(cb), shrink(cr)
+    lq, cq = jpeg.quant_tables(quality)
+    codes = [jpeg.huffman_codes(t) for t in (jpeg.DC_LUMA, jpeg.AC_LUMA, jpeg.DC_CHROMA, jpeg.AC_CHROMA)]
+    block = lambda p, x, y: [p[y + j][x + i] for j in range(8) for i in range(8)]
+    w, prev = jpeg.BitWriter(), [0, 0, 0]
+    for my in range(-(-image.height // (8 * vy))):
+        for mx in range(-(-image.width // (8 * hy))):
+            for j in range(vy):
+                for i in range(hy):
+                    zz = jpeg.coefficients(block(y_plane, (mx * hy + i) * 8, (my * vy + j) * 8), lq)
+                    prev[0] = jpeg.encode_block(w, zz, prev[0], *codes[:2])
+            for c, p in ((1, cb), (2, cr)):
+                prev[c] = jpeg.encode_block(w, jpeg.coefficients(block(p, mx * 8, my * 8), cq), prev[c], *codes[2:])
+    w.flush()
+    dqt = b"\x00" + bytes(lq[z] for z in jpeg.ZIGZAG) + b"\x01" + bytes(cq[z] for z in jpeg.ZIGZAG)
+    sof = struct.pack(">BHHB", 8, image.height, image.width, 3) + bytes([1, sampling, 0, 2, 0x11, 1, 3, 0x11, 1])
+    dht = b"".join(bytes([k]) + bytes(t[0]) + t[1] for k, t in zip((0x00, 0x10, 0x01, 0x11), (jpeg.DC_LUMA, jpeg.AC_LUMA, jpeg.DC_CHROMA, jpeg.AC_CHROMA)))
+    return b"".join([b"\xff\xd8", jpeg.segment(0xFFDB, dqt), jpeg.segment(0xFFC0, sof), jpeg.segment(0xFFC4, dht),
+                     jpeg.segment(0xFFDA, bytes([3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0])), bytes(w.out), b"\xff\xd9"])
+
+
+# 4:1:1 (DV and some older cameras) was refused. Past 2x, libjpeg repeats each chroma sample.
+for label in ("gradient 33x21", "colour stripes 48x32", "noise 17x9"):
+    for sampling, name in ((0x41, "4:1:1"), (0x14, "1x4"), (0x42, "4x2")):
+        against_pillow(four_one_one(IMAGES[label], 90, sampling), f"{label}, q90, {name}", floor=45)
+print("4:1:1 and other chroma ratios past 2x read as Pillow reads them")
+
 
 print("FAILURES" if failures else "ok")
 sys.exit(1 if failures else 0)

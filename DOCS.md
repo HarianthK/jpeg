@@ -723,7 +723,7 @@ added, because Pillow always puts its IFD at byte 8.
 
 The encoder writes no EXIF. The decoder refuses
 lossless, hierarchical and 12-bit files (8-bit extended SOF1 files are read, and so are arithmetic coded ones),
-sampling other than 1x or 2x the chroma (4:1:1), and YCCK (CMYK stored with Adobe transform 2). It ignores ICC profiles.
+and YCCK (CMYK stored with Adobe transform 2). It ignores ICC profiles.
 
 ## CMYK
 
@@ -890,3 +890,9 @@ And `-i` on a PNG said "no quantization table before the first scan", which
 is true but hides the real problem, so `quality()` checks for SOI first and
 says "not a JPEG", the same words `decode()` uses. Four more commands in the
 test cover these, and all four fail on the old code.
+
+## 4:1:1 and other ratios past 2x
+
+The decoder refused any component sampled at more than twice the chroma, so 4:1:1 files (DV video stills and some older cameras, four luma blocks across to one of each chroma) would not open. libjpeg blends only at exactly 2x; for any other whole ratio it repeats each chroma sample (`int_upsample` in jdsample.c), in both directions at once. This does the same, and factors 1 to 4 are taken as T.81 allows, as long as each divides the largest.
+
+Pillow reads these files but cannot write them, so the test builds them from jpeg.py's own encoder parts: four luma blocks then one Cb and one Cr per MCU, chroma the mean of four samples. 4:1:1, 1x4 and 4x2 each decode within 3 levels of Pillow on three pictures, noise among them.

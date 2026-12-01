@@ -506,7 +506,7 @@ def read_frame(body):
         comps[0].update(h=1, v=1)  # a lone component is never interleaved, so its factors mean nothing
     hmax, vmax = max(c["h"] for c in comps), max(c["v"] for c in comps)
     for c in comps:
-        if not (c["h"] and c["v"]) or hmax % c["h"] or vmax % c["v"] or hmax // c["h"] > 2 or vmax // c["v"] > 2:
+        if not (0 < c["h"] <= 4 and 0 < c["v"] <= 4) or hmax % c["h"] or vmax % c["v"]:
             raise ValueError(f"sampling factors {[(c['h'], c['v']) for c in comps]} are not supported")
     if len({c["id"] for c in comps}) != n:
         raise ValueError("two components share an id")
@@ -980,10 +980,15 @@ def to_rgb(frame, planes, is_rgb):
         rows = [list(r[:cw]) for r in plane[:ch]]
         # libjpeg copies samples instead when halved width leaves 2 or fewer; see DOCS.md.
         fancy = hmax // c["h"] != 2 or cw > 2
-        if hmax // c["h"] == 2:
-            rows = [stretch(r, fancy) for r in rows]
-        if vmax // c["v"] == 2:
-            rows = list(zip(*(stretch(col, fancy) for col in zip(*rows))))
+        sx, sy = hmax // c["h"], vmax // c["v"]
+        if sx > 2 or sy > 2:
+            # libjpeg blends only at 2x; any other ratio, 4:1:1 above all, repeats each sample.
+            rows = [[v for v in r for _ in range(sx)] for r in rows for _ in range(sy)]
+        else:
+            if sx == 2:
+                rows = [stretch(r, fancy) for r in rows]
+            if sy == 2:
+                rows = list(zip(*(stretch(col, fancy) for col in zip(*rows))))
         flat.append([v for r in rows[:height] for v in r[:width]])
     rgb = bytearray(3 * width * height)
     if len(flat) == 1:
