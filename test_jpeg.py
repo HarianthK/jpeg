@@ -910,6 +910,31 @@ for label in ("gradient 33x21", "colour stripes 48x32", "noise 17x9"):
         against_pillow(four_one_one(IMAGES[label], 90, sampling), f"{label}, q90, {name}", floor=45)
 print("4:1:1 and other chroma ratios past 2x read as Pillow reads them")
 
+# --size: the highest quality that fits, checked against every quality rather than the search's own steps.
+image = IMAGES["gradient 64x48"]
+sizes = {q: len(jpeg.encode(image.tobytes(), 64, 48, q)) for q in range(1, 101)}
+for budget in (sizes[1], sizes[37] + 5, sizes[80], sizes[100], sizes[100] + 1000):
+    q, packed = jpeg.fit(image.tobytes(), 64, 48, budget)
+    check(len(packed) <= budget and packed == jpeg.encode(image.tobytes(), 64, 48, q), f"fit({budget}) gave q{q}")
+    check(all(sizes[k] > budget for k in range(q + 1, 101)), f"fit({budget}) stopped at q{q}, but a higher one fits")
+try:
+    jpeg.fit(image.tobytes(), 64, 48, sizes[1] - 1)
+    check(False, "fit took a budget below quality 1")
+except ValueError as e:
+    check("quality 1" in str(e), f"fit refused with {e}")
+image.save("t-fit.png")
+try:
+    run = subprocess.run([sys.executable, jpeg.__file__, "t-fit.png", "--size", str(sizes[50]), "-o", "t-fit.jpg"], capture_output=True, text=True)
+    check(run.returncode == 0 and os.path.getsize("t-fit.jpg") <= sizes[50] and "quality " in run.stdout, f"--size: {run}")
+    for flags, words in [(["--size", "x"], "whole number"), (["--size", "10"], "quality 1"), (["--size", "900", "-q", "50"], "not both")]:
+        run = subprocess.run([sys.executable, jpeg.__file__, "t-fit.png", *flags, "-o", "t-fit.jpg"], capture_output=True, text=True)
+        check(run.returncode == 1 and words in run.stderr and "Traceback" not in run.stderr, f"command line {flags}: {run.stderr[-200:]}")
+finally:
+    for name in ("t-fit.png", "t-fit.jpg"):
+        if os.path.exists(name):
+            os.remove(name)
+print("--size picks the highest quality that fits the budget")
+
 
 print("FAILURES" if failures else "ok")
 sys.exit(1 if failures else 0)

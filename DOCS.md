@@ -896,3 +896,19 @@ test cover these, and all four fail on the old code.
 The decoder refused any component sampled at more than twice the chroma, so 4:1:1 files (DV video stills and some older cameras, four luma blocks across to one of each chroma) would not open. libjpeg blends only at exactly 2x; for any other whole ratio it repeats each chroma sample (`int_upsample` in jdsample.c), in both directions at once. This does the same, and factors 1 to 4 are taken as T.81 allows, as long as each divides the largest.
 
 Pillow reads these files but cannot write them, so the test builds them from jpeg.py's own encoder parts: four luma blocks then one Cb and one Cr per MCU, chroma the mean of four samples. 4:1:1, 1x4 and 4x2 each decode within 3 levels of Pillow on three pictures, noise among them.
+
+## Fitting a byte budget
+
+`--size BYTES` asks for a file size instead of a quality. Size grows with
+quality, so halving the range 1 to 100 finds the highest quality that fits in
+seven encodes rather than a hundred. On the ray tracer's render that is about
+35 seconds, against 2.7 for one encode; the search is the whole cost, so there
+was no reason to be clever about it.
+
+Size only nearly always grows with quality. Rounding in the scaled tables can
+make quality q+1 a byte or two smaller than q, and then halving can settle one
+step below the true best. The test checks the answer against all hundred
+qualities for several budgets, not against the search's own steps, so a search
+that settled for any fitting quality fails it. A budget smaller than quality 1
+is refused with a reason, and `-q` with `--size` is refused, since one of them
+would be ignored.

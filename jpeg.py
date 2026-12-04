@@ -1062,6 +1062,22 @@ def quality(data):
     return best, off[best] == 0
 
 
+def fit(rgb, width, height, budget, **options):
+    # The highest quality whose file is at most budget bytes, by halving 1..100: seven encodes, not a hundred.
+    # Size only nearly always grows with quality, so a higher one that also fits can be missed by a byte or two.
+    low, high, best = 1, 100, None
+    while low <= high:
+        q = (low + high) // 2
+        packed = encode(rgb, width, height, q, **options)
+        if len(packed) <= budget:
+            low, best = q + 1, (q, packed)
+        else:
+            high = q - 1
+    if best is None:
+        raise ValueError(f"even quality 1 takes more than {budget} bytes")
+    return best
+
+
 def decode(data, upright=False):
     # Returns width, height and the RGB pixels, row by row, of a baseline or progressive JPEG.
     # Anything else is refused with a ValueError. upright=True applies the EXIF orientation, as viewers do.
@@ -1136,9 +1152,9 @@ def decode(data, upright=False):
 
 if __name__ == "__main__":
     argv = sys.argv[1:]
-    args = [a for i, a in enumerate(argv) if not a.startswith("-") and (i == 0 or argv[i - 1] not in ("-o", "-q", "--restart"))]
+    args = [a for i, a in enumerate(argv) if not a.startswith("-") and (i == 0 or argv[i - 1] not in ("-o", "-q", "--restart", "--size"))]
     if not args:
-        sys.exit("usage: python jpeg.py IN.png [-o OUT.jpg] [-q 75] [--444] [--grey] [--optimize] [--progressive [--refine]] [--restart N]\n"
+        sys.exit("usage: python jpeg.py IN.png [-o OUT.jpg] [-q 75] [--444] [--grey] [--optimize] [--progressive [--refine]] [--restart N] [--size BYTES]\n"
                  "       python jpeg.py -d IN.jpg [-o OUT.png]\n       python jpeg.py -i FILE.jpg ...")
     from PIL import Image  # only to read or write the PNG; the JPEG is all this file
     source = args[0]
@@ -1177,12 +1193,17 @@ if __name__ == "__main__":
         value = argv[argv.index(flag) + 1] if argv.index(flag) + 1 < len(argv) else ""
         try: return int(value)
         except ValueError: sys.exit(f"{flag} takes a whole number, not {value!r}")
-    quality = number("-q", 75)
+    quality, budget = number("-q", 75), number("--size", 0)
+    if budget and "-q" in argv:
+        sys.exit("give -q or --size, not both: --size picks the quality")
     try:
         image = Image.open(source).convert("RGB")
-        packed = encode(image.tobytes(), image.width, image.height, quality, subsample="--444" not in argv,
-                        optimize="--optimize" in argv, grey="--grey" in argv, progressive="--progressive" in argv,
-                        refine="--refine" in argv, restart=number("--restart", 0))
+        options = dict(subsample="--444" not in argv, optimize="--optimize" in argv, grey="--grey" in argv,
+                       progressive="--progressive" in argv, refine="--refine" in argv, restart=number("--restart", 0))
+        if budget:
+            quality, packed = fit(image.tobytes(), image.width, image.height, budget, **options)
+        else:
+            packed = encode(image.tobytes(), image.width, image.height, quality, **options)
     except (OSError, ValueError) as e:
         sys.exit(f"{source}: {e}")
     try:

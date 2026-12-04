@@ -44,6 +44,10 @@ Huffman coded.
 - `--restart N` (or `restart=N`): a DRI segment, and every N MCUs the byte is
   ended with RST0 to RST7 in turn and DC starts again from zero, so a damaged
   byte spoils only the stretch up to the next marker. The pixels do not change.
+- `--size BYTES` (or `fit(rgb, width, height, budget)`), like jpegoptim's
+  `--size`: the highest quality whose file fits in that many bytes, found in
+  seven encodes by halving 1 to 100. The render into 20,000 bytes comes out
+  at quality 76 and 19,736 bytes.
 - The file around it: SOI, APP0 (JFIF), DQT, SOF0, DHT, DRI when asked, SOS, EOI.
 
 Reading, with `decode(data)` or `-d`:
@@ -143,7 +147,7 @@ lowest is 51.90 dB, and a flat colour at 4:4:4 comes out exactly equal. Restart 
 
 ## Running it
 
-    python jpeg.py IN.png [-o OUT.jpg] [-q 75] [--444] [--grey] [--optimize] [--progressive [--refine]] [--restart N]
+    python jpeg.py IN.png [-o OUT.jpg] [-q 75] [--444] [--grey] [--optimize] [--progressive [--refine]] [--restart N] [--size BYTES]
     python jpeg.py -d IN.jpg [-o OUT.png]
     python jpeg.py -i FILE.jpg ...       # the quality setting each file was saved at, read from its tables
     python test_jpeg.py
