@@ -971,7 +971,14 @@ def stretch(s, fancy=True):
     return [v for a, b, c in zip(s[:1] + s[:-1], s, s[1:] + s[-1:]) for v in ((3 * b + a) / 4, (3 * b + c) / 4)]
 
 
-def to_rgb(frame, planes, is_rgb):
+def from_ycc(y, cb, cr):
+    # JFIF's inverse, the same equations libjpeg uses, rounded and clamped to 0..255.
+    return ([min(max(int(a + 1.402 * (r - 128) + 0.5), 0), 255) for a, r in zip(y, cr)],
+            [min(max(int(a - 0.344136 * (b - 128) - 0.714136 * (r - 128) + 0.5), 0), 255) for a, b, r in zip(y, cb, cr)],
+            [min(max(int(a + 1.772 * (b - 128) + 0.5), 0), 255) for a, b in zip(y, cb)])
+
+
+def to_rgb(frame, planes, is_rgb, ycck=False):
     width, height, comps = frame
     hmax, vmax = max(c["h"] for c in comps), max(c["v"] for c in comps)
     flat = []
@@ -998,6 +1005,9 @@ def to_rgb(frame, planes, is_rgb):
         # Adobe stores CMYK inverted, 255 - C, and readers assume it, marker or not, as Pillow does.
         # Ink darkens by multiplying, as Pillow converts it: R = (255 - C) * (255 - K) / 255.
         light = [[min(max(int(v + 0.5), 0), 255) for v in plane] for plane in flat]
+        if ycck:
+            # YCCK holds C, M and Y as if they were R, G and B, in YCbCr; libjpeg takes each from 255.
+            light[:3] = [[255 - v for v in plane] for plane in from_ycc(*flat[:3])]
         for c in range(3):
             rgb[c::3] = bytes((a * k + 127) // 255 for a, k in zip(light[c], light[3]))
         return bytes(rgb)
@@ -1005,11 +1015,8 @@ def to_rgb(frame, planes, is_rgb):
         for c, plane in enumerate(flat):
             rgb[c::3] = bytes(min(max(int(v + 0.5), 0), 255) for v in plane)
         return bytes(rgb)
-    # JFIF's inverse, the same equations libjpeg uses, rounded and clamped to 0..255.
-    y, cb, cr = flat
-    rgb[0::3] = bytes(min(max(int(a + 1.402 * (r - 128) + 0.5), 0), 255) for a, r in zip(y, cr))
-    rgb[1::3] = bytes(min(max(int(a - 0.344136 * (b - 128) - 0.714136 * (r - 128) + 0.5), 0), 255) for a, b, r in zip(y, cb, cr))
-    rgb[2::3] = bytes(min(max(int(a + 1.772 * (b - 128) + 0.5), 0), 255) for a, b in zip(y, cb))
+    for c, plane in enumerate(from_ycc(*flat)):
+        rgb[c::3] = bytes(plane)
     return bytes(rgb)
 
 
@@ -1143,10 +1150,9 @@ def decode(data, upright=False):
     if not scans:
         raise ValueError("the file has no scan (SOS)")
     # libjpeg's guess: JFIF means YCbCr, else the Adobe transform, else components named R, G and B.
-    if len(frame[2]) == 4 and transform == 2:
-        raise ValueError("YCCK JPEGs (Adobe transform 2) are not supported, only plain CMYK")
+    # With four components, Adobe transform 2 means YCCK.
     is_rgb = not jfif and (transform == 0 if transform is not None else [c["id"] for c in frame[2]] == [82, 71, 66])
-    picture = frame[0], frame[1], to_rgb(frame, to_planes(frame, coefs), is_rgb)
+    picture = frame[0], frame[1], to_rgb(frame, to_planes(frame, coefs), is_rgb, transform == 2)
     return turn_upright(*picture, orientation) if upright and orientation not in (None, 1) else picture
 
 

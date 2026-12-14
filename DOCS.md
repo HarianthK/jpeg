@@ -722,8 +722,8 @@ added, because Pillow always puts its IFD at byte 8.
 ## What it does not do
 
 The encoder writes no EXIF. The decoder refuses
-lossless, hierarchical and 12-bit files (8-bit extended SOF1 files are read, and so are arithmetic coded ones),
-and YCCK (CMYK stored with Adobe transform 2). It ignores ICC profiles.
+lossless, hierarchical and 12-bit files (8-bit extended SOF1 files are read, and so are arithmetic coded ones).
+It ignores ICC profiles.
 
 ## CMYK
 
@@ -742,6 +742,22 @@ by Pillow at 4:4:4, 4:2:0 and progressive, with and without the Adobe marker,
 each decodes within 1 of Pillow. Five breakages fail it: no inversion, ink
 added instead of multiplied, the wrong channel as K, rounding down, and YCCK
 read as plain CMYK instead of refused.
+
+## YCCK
+
+Photoshop saves CMYK as YCCK, Adobe transform 2: it treats the stored C, M and
+Y as if they were R, G and B and turns them into YCbCr, which compresses better,
+and leaves K alone. The decoder refused these. libjpeg reads them back with the
+ordinary YCbCr to RGB equations and takes each result from 255, which gives the
+stored CMYK samples, and from there the CMYK path above runs unchanged. The
+equations now live in `from_ycc`, shared by both.
+
+Pillow cannot write YCCK, so the test takes its CMYK files at 4:4:4, 4:2:0 and
+progressive and sets the Adobe transform byte to 2. Pillow, through libjpeg,
+then reads the same bytes as YCCK, and ours must match it within 2: libjpeg's
+colour conversion is fixed point and ours is floating point. Leaving out the
+subtraction from 255 puts it 208 away, and reading the file as plain CMYK is
+checked for separately.
 
 ## Arithmetic coding
 

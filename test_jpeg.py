@@ -872,9 +872,12 @@ for opts in (dict(subsampling=0), dict(subsampling=2), dict(progressive=True)):
     for name, packed in (("with", data), ("without", bare)):
         ours, theirs = jpeg.decode(packed)[2], Image.open(io.BytesIO(packed)).convert("RGB").tobytes()
         check(max(abs(a - b) for a, b in zip(ours, theirs)) <= 1, f"CMYK {opts} {name} the Adobe marker: off from Pillow")
-# YCCK is CMYK with its first three channels as YCbCr, Adobe transform 2; refused by name, not misread.
-refused(data[:at + 15] + b"\x02" + data[at + 16:], "YCCK", "YCCK")
-print("CMYK read as Pillow reads it, 4:4:4, 4:2:0 and progressive, with and without the Adobe marker")
+    # YCCK, Adobe transform 2, as Photoshop writes CMYK: the same bytes read with the first three as YCbCr.
+    ycck = data[:at + 15] + b"\x02" + data[at + 16:]
+    ours, theirs = jpeg.decode(ycck)[2], Image.open(io.BytesIO(ycck)).convert("RGB").tobytes()
+    check(max(abs(a - b) for a, b in zip(ours, theirs)) <= 2, f"YCCK {opts}: off from Pillow by {max(abs(a - b) for a, b in zip(ours, theirs))}")
+    check(ours != jpeg.decode(data)[2], f"YCCK {opts}: read as plain CMYK")
+print("CMYK and YCCK read as Pillow reads them, 4:4:4, 4:2:0 and progressive, with and without the Adobe marker")
 
 def four_one_one(image, quality, sampling=0x41):
     # Pillow reads 4:1:1 but cannot write it, so this lays one out from jpeg.py's encoder parts:

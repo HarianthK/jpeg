@@ -57,6 +57,7 @@ Reading, with `decode(data)` or `-d`:
   YCbCr and RGB a file holds is guessed as libjpeg guesses it: a JFIF segment
   means YCbCr, then an Adobe segment's transform decides, then components
   named R, G and B mean RGB. A file may send its components in one scan or one each.
+- CMYK files, and YCCK, CMYK as Photoshop saves it, read as Pillow reads them.
 - Progressive scans of every kind: DC and AC bands, end-of-band runs, and the
   refinement scans that add one more bit of precision at a time.
 - DQT, DHT, SOS, DRI and restart markers, byte stuffing and fill bytes; APPn
