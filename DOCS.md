@@ -725,6 +725,19 @@ The encoder writes no EXIF. The decoder refuses
 lossless, hierarchical and 12-bit files (8-bit extended SOF1 files are read, and so are arithmetic coded ones).
 It ignores ICC profiles.
 
+## 16-bit quantization tables
+
+A DQT segment may say its tables are 16 bits wide (the high nibble of the
+first byte is 1), and an 8-bit picture can use them: Pillow writes them when
+any divisor passes 255, for instance with `qtables=`. The decoder used to
+refuse these as if they were 12-bit files. It now reads 128 bytes per table,
+big-endian, and refuses a zero divisor, which would divide by nothing.
+
+The test has Pillow save a gradient with divisors from 300 up, checks the file
+holds a 16-bit DQT, and compares our pixels with Pillow's (within 3, at least
+51 dB). Two breakages fail it: reading only 64 bytes per table, and reading
+the 16-bit values little-endian.
+
 ## CMYK
 
 Print work and stock photos often come as CMYK, four components: cyan, magenta,

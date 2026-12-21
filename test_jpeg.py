@@ -938,6 +938,13 @@ finally:
             os.remove(name)
 print("--size picks the highest quality that fits the budget")
 
+# 16-bit quantization tables (Pq=1): Pillow writes them when a divisor passes 255, and both decoders must agree.
+buf = io.BytesIO()
+IMAGES["gradient 64x48"].save(buf, "JPEG", qtables=[list(range(300, 364)), list(range(100, 164))])
+check(b"\xff\xdb\x00\x83\x10" in buf.getvalue(), "Pillow did not write a 16-bit DQT")
+against_pillow(buf.getvalue(), "16-bit DQT", floor=51)
+print("16-bit quantization tables read as Pillow reads them")
+
 
 print("FAILURES" if failures else "ok")
 sys.exit(1 if failures else 0)

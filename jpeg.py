@@ -474,11 +474,15 @@ def read_tables(marker, body, qt, huff):
     while body:
         kind, slot = body[0] >> 4, body[0] & 15
         if marker == 0xDB:
-            if kind:
-                raise ValueError("16-bit quantization tables (12-bit JPEG) are not supported")
-            if slot > 3 or len(body) < 65:
+            if kind > 1:
+                raise ValueError("a DQT segment has a bad precision")
+            size = 64 * (kind + 1)
+            if slot > 3 or len(body) < 1 + size:
                 raise ValueError("a DQT segment is cut short or has a table id above 3")
-            qt[slot], body = list(body[1:65]), body[65:]
+            vals = struct.unpack(">64H", body[1:1 + size]) if kind else body[1:65]
+            if not all(vals):
+                raise ValueError("a quantization table has a zero divisor")
+            qt[slot], body = list(vals), body[1 + size:]
             continue
         if kind > 1 or slot > 3 or len(body) < 17:
             raise ValueError("a DHT segment is cut short or has a bad table class or id")

@@ -60,7 +60,7 @@ Reading, with `decode(data)` or `-d`:
 - CMYK files, and YCCK, CMYK as Photoshop saves it, read as Pillow reads them.
 - Progressive scans of every kind: DC and AC bands, end-of-band runs, and the
   refinement scans that add one more bit of precision at a time.
-- DQT, DHT, SOS, DRI and restart markers, byte stuffing and fill bytes; APPn
+- DQT (8-bit or 16-bit tables), DHT, SOS, DRI and restart markers, byte stuffing and fill bytes; APPn
   and COM segments are skipped, apart from the EXIF orientation.
 - The EXIF orientation, the tag a phone writes instead of turning its
   pixels. `decode(data, upright=True)` turns or mirrors the picture to match,
