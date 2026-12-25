@@ -941,3 +941,9 @@ qualities for several budgets, not against the search's own steps, so a search
 that settled for any fitting quality fails it. A budget smaller than quality 1
 is refused with a reason, and `-q` with `--size` is refused, since one of them
 would be ignored.
+
+## The summary line
+
+The line printed after a file is written said `4:2:0` for every picture that was not `--444`, so a `--grey` file, which has no chroma at all, was reported as 4:2:0, and `--progressive` was not mentioned. It now says `greyscale`, `4:4:4` or `4:2:0`, then `progressive` and `optimized tables` when those were asked for.
+
+The test writes a `--grey --progressive` file from the command line, has Pillow open it (mode `L`, progressive flag set), and then checks the words. Putting the old `4:2:0` back for grey, or dropping the word progressive, each fail it.

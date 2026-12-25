@@ -320,6 +320,11 @@ try:
         tuned = open("t-opt.jpg", "rb").read()
         check(len(tuned) < os.path.getsize("t-out.jpg") and theirs_decode(tuned).tobytes() == written.tobytes(),
               "command line ignored --optimize")
+    # The summary line must name what was written: Pillow says the file is one grey channel, and progressive.
+    run = subprocess.run([sys.executable, jpeg.__file__, "t-in.png", "-o", "t-grey.jpg", "--grey", "--progressive"], capture_output=True, text=True)
+    grey = Image.open("t-grey.jpg") if run.returncode == 0 else None
+    check(grey is not None and grey.mode == "L" and grey.info.get("progressive"), f"--grey --progressive not read as grey and progressive: {run.stderr}")
+    check("greyscale" in run.stdout and "progressive" in run.stdout and "4:2:0" not in run.stdout, f"summary does not describe the file: {run.stdout}")
     run = subprocess.run([sys.executable, jpeg.__file__, "t-in.png"], capture_output=True, text=True)
     check(run.returncode == 0 and os.path.exists("t-in.jpg"), "default output name")
     if os.path.exists("t-in.jpg"):
@@ -336,7 +341,7 @@ try:
         run = subprocess.run([sys.executable, jpeg.__file__, *flags], capture_output=True, text=True)
         check(run.returncode == 1 and words in run.stderr and "Traceback" not in run.stderr, f"command line {flags}: {run.stderr[-200:]}")
 finally:
-    for name in ("t-in.png", "t-out.jpg", "t-in.jpg", "t-opt.jpg"):
+    for name in ("t-in.png", "t-out.jpg", "t-in.jpg", "t-opt.jpg", "t-grey.jpg"):
         if os.path.exists(name):
             os.remove(name)
 print("the command line writes what it is told to")

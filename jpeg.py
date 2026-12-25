@@ -1222,5 +1222,5 @@ if __name__ == "__main__":
         sys.exit(f"{out}: {e}")
     raw = image.width * image.height * 3
     print(f"{source}: {image.width}x{image.height}, {raw} bytes of pixels -> {len(packed)} bytes "
-          f"({raw / len(packed):.1f} to 1), quality {quality}, {'4:4:4' if '--444' in argv else '4:2:0'}"
-          f"{', optimized tables' if '--optimize' in argv else ''}")
+          f"({raw / len(packed):.1f} to 1), quality {quality}, {'greyscale' if '--grey' in argv else '4:4:4' if '--444' in argv else '4:2:0'}"
+          f"{', progressive' if '--progressive' in argv else ''}{', optimized tables' if '--optimize' in argv else ''}")
