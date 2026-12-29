@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import threading
+import zlib
 
 from PIL import Image, JpegImagePlugin
 
@@ -950,6 +951,27 @@ check(b"\xff\xdb\x00\x83\x10" in buf.getvalue(), "Pillow did not write a 16-bit 
 against_pillow(buf.getvalue(), "16-bit DQT", floor=51)
 print("16-bit quantization tables read as Pillow reads them")
 
+
+# A 16-bit grey PNG, written by hand, not by Pillow: its samples must scale to 8 bits, not clip to white above 255.
+def png16(path, width, height, samples):
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    rows = b"".join(b"\0" + b"".join(struct.pack(">H", v) for v in samples[y * width:(y + 1) * width]) for y in range(height))
+    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 16, 0, 0, 0, 0))
+                           + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+ramp = [round(i * 65535 / 255) for i in range(256)]
+png16("t-16.png", 16, 16, ramp)
+try:
+    got = jpeg.open_rgb(Image.open("t-16.png")).tobytes()
+    check(all(got[3 * i] == i and got[3 * i] == got[3 * i + 1] == got[3 * i + 2] for i in range(256)), "a 16-bit grey PNG did not scale to 8 bits")
+    run = subprocess.run([sys.executable, jpeg.__file__, "t-16.png", "-o", "t-16.jpg", "-q", "100", "--444"], capture_output=True, text=True)
+    back = Image.open("t-16.jpg").convert("L").tobytes()
+    check(run.returncode == 0 and max(abs(back[i] - i) for i in range(256)) <= 4, f"16-bit grey PNG from the command line: {run.stderr[-200:]}")
+finally:
+    for name in ("t-16.png", "t-16.jpg"):
+        if os.path.exists(name):
+            os.remove(name)
+print("16-bit grey PNGs are scaled to 8 bits, not turned white")
 
 print("FAILURES" if failures else "ok")
 sys.exit(1 if failures else 0)

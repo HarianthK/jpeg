@@ -48,6 +48,7 @@ Huffman coded.
   `--size`: the highest quality whose file fits in that many bytes, found in
   seven encodes by halving 1 to 100. The render into 20,000 bytes comes out
   at quality 76 and 19,736 bytes.
+- PNG input of any mode: 16-bit grey is scaled to 8 bits (it used to come out white), and alpha, palette and 16-bit colour are flattened by Pillow.
 - The file around it: SOI, APP0 (JFIF), DQT, SOF0, DHT, DRI when asked, SOS, EOI.
 
 Reading, with `decode(data)` or `-d`:

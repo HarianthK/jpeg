@@ -1160,6 +1160,12 @@ def decode(data, upright=False):
     return turn_upright(*picture, orientation) if upright and orientation not in (None, 1) else picture
 
 
+def open_rgb(image):
+    # A 16-bit grey PNG converts to white above 255, so keep its high byte, as libpng's strip_16 does.
+    if image.mode.startswith("I"): image = image.point(lambda v: v * (1 / 256), "L")
+    return image.convert("RGB")
+
+
 if __name__ == "__main__":
     argv = sys.argv[1:]
     args = [a for i, a in enumerate(argv) if not a.startswith("-") and (i == 0 or argv[i - 1] not in ("-o", "-q", "--restart", "--size"))]
@@ -1207,7 +1213,7 @@ if __name__ == "__main__":
     if budget and "-q" in argv:
         sys.exit("give -q or --size, not both: --size picks the quality")
     try:
-        image = Image.open(source).convert("RGB")
+        image = open_rgb(Image.open(source))
         options = dict(subsample="--444" not in argv, optimize="--optimize" in argv, grey="--grey" in argv,
                        progressive="--progressive" in argv, refine="--refine" in argv, restart=number("--restart", 0))
         if budget:

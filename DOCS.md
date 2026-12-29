@@ -725,6 +725,12 @@ The encoder writes no EXIF. The decoder refuses
 lossless, hierarchical and 12-bit files (8-bit extended SOF1 files are read, and so are arithmetic coded ones).
 It ignores ICC profiles.
 
+## 16-bit PNGs
+
+Pillow reads a 16-bit grey PNG as mode I;16, and converting that straight to RGB clips every sample above 255, so almost the whole picture came out white. `open_rgb` now scales those down to 8 bits first, keeping the high byte as libpng's strip_16 does. 16-bit colour PNGs were never affected, since Pillow already scales them on loading.
+
+The test writes a 16-bit grey PNG by hand, a ramp whose 256 samples are i times 257, so each must come out as exactly i, and then sends it through the command line at quality 100 and checks the JPEG's grey values within 4. Two breakages fail it: skipping the scaling, and dividing by 255 instead of 256.
+
 ## 16-bit quantization tables
 
 A DQT segment may say its tables are 16 bits wide (the high nibble of the
