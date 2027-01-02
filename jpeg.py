@@ -1163,6 +1163,13 @@ def decode(data, upright=False):
 def open_rgb(image):
     # A 16-bit grey PNG converts to white above 255, so keep its high byte, as libpng's strip_16 does.
     if image.mode.startswith("I"): image = image.point(lambda v: v * (1 / 256), "L")
+    # JPEG has no alpha; a transparent pixel used to keep whatever colour sat under it, usually black.
+    if image.mode in ("RGBA", "LA", "PA", "RGBa", "La") or "transparency" in image.info:
+        from PIL import Image
+        image = image.convert("RGBA")
+        flat = Image.new("RGBA", image.size, "white")
+        flat.alpha_composite(image)
+        image = flat
     return image.convert("RGB")
 
 

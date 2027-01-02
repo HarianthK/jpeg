@@ -973,5 +973,28 @@ finally:
             os.remove(name)
 print("16-bit grey PNGs are scaled to 8 bits, not turned white")
 
+# Transparency: a fully transparent pixel must come out white, not the black that sits under it, and half alpha black must be mid grey.
+try:
+    rgba = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    rgba.paste((0, 0, 0, 255), (0, 0, 8, 16))
+    rgba.paste((0, 0, 0, 128), (8, 0, 16, 8))
+    flat = jpeg.open_rgb(rgba)
+    check(flat.getpixel((4, 4)) == (0, 0, 0) and flat.getpixel((12, 12)) == (255, 255, 255), "opaque black or transparent black flattened wrongly")
+    check(flat.getpixel((12, 4)) == (127, 127, 127), f"half transparent black over white should be 127, got {flat.getpixel((12, 4))}")
+    la = Image.new("LA", (4, 4), (0, 0))
+    pal = Image.new("P", (4, 4), 0)
+    pal.info["transparency"] = 0
+    check(jpeg.open_rgb(la).getpixel((1, 1)) == (255, 255, 255), "transparent grey with alpha came out dark")
+    check(jpeg.open_rgb(pal).getpixel((1, 1)) == (255, 255, 255), "a palette PNG with a transparent index came out dark")
+    rgba.save("t-alpha.png")
+    run = subprocess.run([sys.executable, jpeg.__file__, "t-alpha.png", "-o", "t-alpha.jpg", "-q", "100", "--444"], capture_output=True, text=True)
+    back = Image.open("t-alpha.jpg").convert("RGB")
+    check(run.returncode == 0 and min(back.getpixel((12, 12))) >= 251 and max(back.getpixel((4, 4))) <= 4, f"transparent PNG from the command line: {run.stderr[-200:]}")
+finally:
+    for name in ("t-alpha.png", "t-alpha.jpg"):
+        if os.path.exists(name):
+            os.remove(name)
+print("transparent pixels are flattened onto white, not left black")
+
 print("FAILURES" if failures else "ok")
 sys.exit(1 if failures else 0)

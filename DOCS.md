@@ -953,3 +953,9 @@ would be ignored.
 The line printed after a file is written said `4:2:0` for every picture that was not `--444`, so a `--grey` file, which has no chroma at all, was reported as 4:2:0, and `--progressive` was not mentioned. It now says `greyscale`, `4:4:4` or `4:2:0`, then `progressive` and `optimized tables` when those were asked for.
 
 The test writes a `--grey --progressive` file from the command line, has Pillow open it (mode `L`, progressive flag set), and then checks the words. Putting the old `4:2:0` back for grey, or dropping the word progressive, each fail it.
+
+## Transparent PNGs
+
+JPEG has no alpha. `open_rgb` used to hand the image to Pillow's `convert("RGB")`, which throws the alpha away and keeps the colour underneath, and for most logos and screenshots that is black, so a transparent background came out as a black one. Any image with an alpha channel (RGBA, LA, PA) or a palette with a transparent index is now composited over white first, as ImageMagick's `-background white -alpha remove` does.
+
+The test builds a 16 by 16 RGBA picture with an opaque black half, a half transparent black corner and a fully transparent rest, and expects exactly (0, 0, 0), (127, 127, 127) and (255, 255, 255), then sends it through the command line at quality 100. An LA image and a palette image with a transparent index must also come out white. Skipping the flattening for palettes, laying it over black, and leaving out the alpha modes each fail it.
